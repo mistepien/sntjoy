@@ -465,13 +465,16 @@ void timer_instead_of_millis() {
 #if (F_CPU == 1000000L)
   // 269.3965517241379 Hz (1000000/((57+1)*64))
   OCR0A = 57;
-#elif (F_CPU == 500000L)
-  // 269.3965517241379 Hz (500000/((28+1)*64))
-  OCR0A = 28;
-#endif
 
   // CTC && Prescaler 64
   TCCR0A = bit(CTC0) | bit(CS01) | bit(CS00);
+#elif (F_CPU == 500000L)
+  // 270.56277056277054 Hz (500000/((230+1)*8))
+  OCR0A = 230;
+
+  // CTC && Prescaler 8
+  TCCR0A = bit(CTC0) | bit(CS01);
+#endif
 
   // Output Compare Match A Interrupt Enable
   TIMSK0 = bit(OCIE0A);
@@ -551,7 +554,7 @@ void timer_start(byte rspeed = 0) {
       break; 
   } */
   TCCR1B |= timer_params[rspeed].prescaler ? bit(CS11) : bit(CS10);
-#elif ((F_CPU == 500000L) || (F_CPU == 250000L))  //only one prescaler: 1
+#elif (F_CPU == 500000L)  //only one prescaler: 1
   TCCR1B |= bit(CS10);  //1
 #endif
 
@@ -1030,20 +1033,16 @@ void push_stuff() {
 
 
   if (rapid_up_down_btn) {
-    bool BTN_UP_RAPID = tmp_fire_rapid;
-    bool BTN_DOWN_RAPID = tmp_fire_rapid ^ 1;
-    set_btn(UBTN, BTN_UP_RAPID);
-    set_btn(DBTN, BTN_DOWN_RAPID);
+    set_btn(UBTN, tmp_fire_rapid);
+    set_btn(DBTN, tmp_fire_rapid ^ 1);
   } else {
     set_btn(DBTN, DPAD_DOWN | BTN_DOWN);  //DOWN
     set_btn(UBTN, DPAD_UP | BTN_UP);      //UP
   }
 
   if (rapid_left_right_btn) {
-    bool BTN_LEFT_RAPID = tmp_fire_rapid;
-    bool BTN_RIGHT_RAPID = tmp_fire_rapid ^ 1;
-    set_btn(LBTN, BTN_LEFT_RAPID);
-    set_btn(RBTN, BTN_RIGHT_RAPID);
+    set_btn(LBTN, tmp_fire_rapid);
+    set_btn(RBTN, tmp_fire_rapid ^ 1);
   } else {
     set_btn(RBTN, DPAD_RIGHT);
     set_btn(LBTN, DPAD_LEFT);
