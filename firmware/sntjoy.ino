@@ -144,13 +144,14 @@ volatile bool blinking_led;
 volatile bool save_eeprom_flag;
 bool ctl_on = 0;  //with 0 it was false negative even with connected pad
 volatile byte ctl_off_led_bit_number = 0;
-bool rapidfire_button = 0;  //state of rapid button
-bool autofire_button = 0;   //"artificial" state of autofire_button
-bool fire_single = 0;       //to jest zwykły fire wciśnięty przez usera -- wciśnięty to strzał i tyle
-bool rapid_up_down_btn = 0;
-bool rapid_left_right_btn = 0;
-bool start_btn = 0;
-bool select_btn = 0;
+byte buttons = 0;
+constexpr byte rapidfire_button = 7;  //state of rapid button
+constexpr byte autofire_button = 6;   //"artificial" state of autofire_button
+constexpr byte fire_single = 0;       //to jest zwykły fire wciśnięty przez usera -- wciśnięty to strzał i tyle
+constexpr byte rapid_up_down_btn = 3;
+constexpr byte rapid_left_right_btn = 4;
+constexpr byte start_btn = 1;
+constexpr byte select_btn = 2;
 bool reset_flag = 0;
 byte ledstate = 0;
 byte joystate = 0;
@@ -381,16 +382,13 @@ void setup() {
 }
 
 void set_C64_AMIGA_MODE_in_setup(bool ___AMIGAmode___) {
+#if defined(__2X_VER__)
   /*if (___AMIGAmode___) {  //C64MODE pin is set to LOW, AMIGAmode flag is 1  -- that is AMIGA mode
     bitClear(PORTB, C64MODE);
   } else {
     bitSet(PORTB, C64MODE);  //C64MODE pin is set to HIGH, AMIGAmode flag is 0 -- that is C64 mode
   }*/
-
-#if defined(__2X_VER__)
-
   bitWrite(PORTB, C64MODE, 1 ^ ___AMIGAmode___);
-
 #else
   /*
   PD6 -- with resitor
@@ -407,7 +405,6 @@ void set_C64_AMIGA_MODE_in_setup(bool ___AMIGAmode___) {
     PIND = bit(PD6) | bit(PD7);  //        | PD6 | PD7 |   ---> PD6 is INPUT, PD7 is LOW
     DDRD |= bit(PD7);            //  PORTD |  0  |  0  |
   } else {                       //  DDRD  |  0  |  1  |
-
     bitSet(PORTB, C64MODE);
 
     PIND = bit(PD7);   //        | PD6 | PD7 |   ---> PD6 is HIGH, PD7 is INPUT
@@ -614,9 +611,9 @@ void rapidfire_toggle(bool state) {
   static byte rapidfire_freq_prev;
   static bool rapidfire_toggle_state_prev;
   bool changed_rapidfire_toggle_state = state ^ rapidfire_toggle_state_prev;
-  byte changed_rapidfire_freq = rapidfire_freq ^ rapidfire_freq_prev;
+  bool changed_rapidfire_freq = rapidfire_freq ^ rapidfire_freq_prev;
 
-  if (changed_rapidfire_toggle_state || changed_rapidfire_freq) {
+  if (changed_rapidfire_toggle_state | changed_rapidfire_freq) {
     if (changed_rapidfire_toggle_state) {
       rapidfire_toggle_state_prev = state;
     }
@@ -641,13 +638,7 @@ void set_joyconf(byte conf) {
 }
 
 void reset_buttons() {
-  fire_single = 0;
-  rapidfire_button = 0;
-  rapid_up_down_btn = 0;
-  rapid_left_right_btn = 0;
-  autofire_button = 0;
-  start_btn = 0;
-  select_btn = 0;
+  buttons = 0;
   joystate &= ~(bit(F2BTN) | bit(F3BTN));
   BTN_UP = 0;
   BTN_DOWN = 0;
@@ -658,31 +649,167 @@ void button(byte btn, bool btn_state) {  //that function is used in loop reading
   //and here we have a "choice" between different configurations
   button_basic(btn, btn_state);
 
-  byte start_select_state = (start_btn | (select_btn << 1));
+  byte start_select_state = (buttons & (bit(start_btn) | bit(select_btn)));
   switch (start_select_state) {
-    case 1:  // 01
+    case bit(start_btn):
       button_pressed_WITH_start_btn(btn, btn_state);
       break;
-    case 2:  // 10
+    case bit(select_btn):
       button_pressed_WITH_select_btn(btn, btn_state);
       break;
-    default:  //0 or 3 -- 00 or 11
+    default:  //not select, not start // start && selelct
       button_common_pressed_WITHOUT_start_and_select_btns(btn, btn_state);
-      switch ((ledstate >> CONF0LED) & 3) {
-        case 0:
-          button_0conf(btn, btn_state);
-          break;
-        case 1:
-          button_1conf(btn, btn_state);
-          break;
-        case 2:
-          button_2conf(btn, btn_state);
-          break;
-        case 3:
-          button_3conf(btn, btn_state);
-          break;
+
+      byte btn_action = button_conf((ledstate >> CONF0LED) & 3, btn);
+      if (btn_action) {
+        action_func(btn_action, btn_state);
       }
   }
+}
+
+enum action_numbers {
+  UP_BTN = 1,
+  DOWN_BTN = 2,
+  RAPIDFIRE = 3,
+  AUTOFIRE = 4,
+  F1 = 5,
+  F2 = 6,
+  F3 = 7,
+  UP_DOWN_RAPIDFIRE = 8,
+  LEFT_RIGHT_RAPIDFIRE = 9
+};
+
+void action_func(byte _num, bool btn_state) {
+  switch (_num) {
+    case F1:  //FIRE1
+      bitWrite(buttons, fire_single, btn_state);
+      break;
+    case F2:
+      set_btn(F2BTN, btn_state);
+      break;
+    case F3:
+      set_btn(F3BTN, btn_state);
+      break;
+    case RAPIDFIRE:  //RAPIDFIRE
+      bitWrite(buttons, rapidfire_button, btn_state);
+      break;
+    case AUTOFIRE:  //AUTOFIRE BUTTON
+      if (btn_state) {
+        bitToggle(buttons, autofire_button);
+      }
+      break;
+    case UP_BTN:  //UP BUTTON
+      BTN_UP = btn_state;
+      break;
+    case DOWN_BTN:
+      BTN_DOWN = btn_state;
+      break;
+    case UP_DOWN_RAPIDFIRE:
+      bitWrite(buttons, rapid_up_down_btn, btn_state);
+      break;
+    case LEFT_RIGHT_RAPIDFIRE:
+      bitWrite(buttons, rapid_left_right_btn, btn_state);
+      break;
+  }
+}
+
+byte button_conf(byte _conf_num, byte btn) {
+  byte action = 0;
+  
+  switch (_conf_num) {
+    case 0:
+      switch (btn) {
+        case SNES_BTN_A:  //UP BUTTON
+          action = UP_BTN;
+          break;
+        case SNES_BTN_Y:  //RAPIDFIRE
+          action = RAPIDFIRE;
+          break;
+        case SNES_BTN_TL:  //AUTOFIRE BUTTON
+          action = AUTOFIRE;
+          break;
+        case SNES_BTN_X:  //F2
+          action = F2;
+          break;
+        case SNES_BTN_TR:  //F3
+          action = F3;
+          break;
+        case SNES_BTN_B:  //FIRE1
+          action = F1;
+          break;
+      }
+      break;
+
+    case 1:
+      switch (btn) {
+        case SNES_BTN_A:  //UP BUTTON
+          action = UP_BTN;
+          break;
+        case SNES_BTN_X:  //AUTOFIRE BUTTON
+          action = AUTOFIRE;
+          break;
+        case SNES_BTN_Y:  //RAPIDFIRE
+          action = RAPIDFIRE;
+          break;
+        case SNES_BTN_B:  //FIRE1
+          action = F1;
+          break;
+        case SNES_BTN_TR:  //F2
+          action = F2;
+          break;
+        case SNES_BTN_TL:  //F3
+          action = F3;
+          break;
+      }
+      break;
+
+    case 2:
+      switch (btn) {
+        case SNES_BTN_X:  //UP BUTTON
+          action = UP_BTN;
+          break;
+        case SNES_BTN_Y:  //RAPIDFIRE
+          action = RAPIDFIRE;
+          break;
+        case SNES_BTN_B:  //DOWN BUTTON
+          action = DOWN_BTN;
+          break;
+        case SNES_BTN_A:  //FIRE1
+          action = F1;
+          break;
+        case SNES_BTN_TR:  //F2
+          action = F2;
+          break;
+        case SNES_BTN_TL:  //F3
+          action = F3;
+          break;
+      }
+      break;
+
+    case 3:
+      switch (btn) {
+        case SNES_BTN_X:  //UP-DOWN RAPID BUTTON
+          action = UP_DOWN_RAPIDFIRE;
+          break;
+        case SNES_BTN_Y:  //LEFT-RIGHT RAPID BUTTON
+          action = LEFT_RIGHT_RAPIDFIRE;
+          break;
+        case SNES_BTN_B:  //RAPIDFIRE
+          action = RAPIDFIRE;
+          break;
+        case SNES_BTN_A:  //FIRE1
+          action = F1;
+          break;
+        case SNES_BTN_TR:  //F2
+          action = F2;
+          break;
+        case SNES_BTN_TL:  //F3
+          action = F3;
+          break;
+      }
+      break;
+  }
+  return action;
 }
 
 void button_basic(byte btn, bool btn_state) {
@@ -692,10 +819,10 @@ void button_basic(byte btn, bool btn_state) {
       ctl_on = btn_state;
       break;
     case SNES_BTN_START:
-      start_btn = btn_state;
+      bitWrite(buttons, start_btn, btn_state);
       break;
     case SNES_BTN_SELECT:
-      select_btn = btn_state;
+      bitWrite(buttons, select_btn, btn_state);
       break;
   }
 }
@@ -783,109 +910,8 @@ void button_common_pressed_WITHOUT_start_and_select_btns(byte btn, bool btn_stat
   }
 }
 
-void autofire_button_func(bool btn_state) {
-  if (btn_state) {
-    if (autofire_button) {
-      bitClear(ledstate, AUTOFIRELED);
-    }
-    autofire_button ^= 1;
-  }
-}
-
 void set_btn(byte joypin, bool btn_state) {
   bitWrite(joystate, joypin, btn_state);
-}
-
-void button_2conf(byte btn, bool btn_state) {
-  switch (btn) {
-    case SNES_BTN_X:  //UP BUTTON
-      BTN_UP = btn_state;
-      break;
-    case SNES_BTN_Y:  //RAPIDFIRE
-      rapidfire_button = btn_state;
-      break;
-    case SNES_BTN_B:  //DOWN BUTTON
-      BTN_DOWN = btn_state;
-      break;
-    case SNES_BTN_A:  //FIRE1
-      fire_single = btn_state;
-      break;
-    case SNES_BTN_TR:  //F2
-      set_btn(F2BTN, btn_state);
-      break;
-    case SNES_BTN_TL:  //F3
-      set_btn(F3BTN, btn_state);
-      break;
-  }
-}
-
-void button_0conf(byte btn, bool btn_state) {
-  switch (btn) {
-    case SNES_BTN_A:  //UP BUTTON
-      BTN_UP = btn_state;
-      break;
-    case SNES_BTN_Y:  //RAPIDFIRE
-      rapidfire_button = btn_state;
-      break;
-    case SNES_BTN_TL:  //AUTOFIRE BUTTON
-      autofire_button_func(btn_state);
-      break;
-    case SNES_BTN_X:  //F2
-      set_btn(F2BTN, btn_state);
-      break;
-    case SNES_BTN_TR:  //F3
-      set_btn(F3BTN, btn_state);
-      break;
-    case SNES_BTN_B:  //FIRE1
-      fire_single = btn_state;
-      break;
-  }
-}
-
-void button_3conf(byte btn, bool btn_state) {
-  switch (btn) {
-    case SNES_BTN_X:  //UP-DOWN RAPID BUTTON
-      rapid_up_down_btn = btn_state;
-      break;
-    case SNES_BTN_Y:  //LEFT-RIGHT RAPID BUTTON
-      rapid_left_right_btn = btn_state;
-      break;
-    case SNES_BTN_B:  //RAPIDFIRE
-      rapidfire_button = btn_state;
-      break;
-    case SNES_BTN_A:  //FIRE1
-      fire_single = btn_state;
-      break;
-    case SNES_BTN_TR:  //F2
-      set_btn(F2BTN, btn_state);
-      break;
-    case SNES_BTN_TL:  //F3
-      set_btn(F3BTN, btn_state);
-      break;
-  }
-}
-
-void button_1conf(byte btn, bool btn_state) {
-  switch (btn) {
-    case SNES_BTN_A:  //UP BUTTON
-      BTN_UP = btn_state;
-      break;
-    case SNES_BTN_X:  //AUTOFIRE BUTTON
-      autofire_button_func(btn_state);
-      break;
-    case SNES_BTN_Y:  //RAPIDFIRE
-      rapidfire_button = btn_state;
-      break;
-    case SNES_BTN_B:  //FIRE1
-      fire_single = btn_state;
-      break;
-    case SNES_BTN_TR:  //F2
-      set_btn(F2BTN, btn_state);
-      break;
-    case SNES_BTN_TL:  //F3
-      set_btn(F3BTN, btn_state);
-      break;
-  }
 }
 
 byte ctl_off_blinking(byte _ledstate) {
@@ -897,7 +923,6 @@ void push_ledstate_to_register(byte _ledstate) {
   static byte prev_ledstate;
   byte changed_ledstate = prev_ledstate ^ _ledstate;
   if (changed_ledstate) {
-    //changed_ledstate &= ALL_LEDS; //that seems to be redundant
     prev_ledstate = _ledstate;
     PINC = changed_ledstate;  //hardware XOR
   }
@@ -987,10 +1012,13 @@ void process_state(word current_gamepad_state) {
       reset_buttons();
       reset_flag = 0;
     }
-    rapidfire_toggle(rapidfire_button | autofire_button | rapid_left_right_btn | rapid_up_down_btn);
 
-    //AUTOFILE LED follows changes of autofire_button
-    bitWrite(ledstate, AUTOFIRELED, autofire_button);
+    //autofire_button can be changed by reset
+    //AUTOFIRELED follows autofire_button bit
+    bitWrite(ledstate, AUTOFIRELED, bitRead(buttons, autofire_button));
+
+    rapidfire_toggle(buttons & ~(bit(fire_single)));
+
 
 
     //join together DPAD_DOWN and BTN_DOWN -- BTN_UP prevails over DPAD_DOWN
@@ -1028,11 +1056,11 @@ void push_stuff() {
     so the whole joystate PORT have to be updated
     in every possible cycle */
 
-  bool fire_output = (rapidfire_button | autofire_button) ? (fire_single | tmp_fire_rapid) : fire_single;
+  bool fire_output = buttons & (bit(rapidfire_button) | bit(autofire_button)) ? bitRead(buttons, fire_single) | tmp_fire_rapid : bitRead(buttons, fire_single);
   set_btn(F1BTN, fire_output);
 
 
-  if (rapid_up_down_btn) {
+  if (buttons & bit(rapid_up_down_btn)) {
     set_btn(UBTN, tmp_fire_rapid);
     set_btn(DBTN, tmp_fire_rapid ^ 1);
   } else {
@@ -1040,7 +1068,7 @@ void push_stuff() {
     set_btn(UBTN, DPAD_UP | BTN_UP);      //UP
   }
 
-  if (rapid_left_right_btn) {
+  if (buttons & bit(rapid_left_right_btn)) {
     set_btn(LBTN, tmp_fire_rapid);
     set_btn(RBTN, tmp_fire_rapid ^ 1);
   } else {
