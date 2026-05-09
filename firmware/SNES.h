@@ -2,11 +2,37 @@
 #define SNES_h
 
 #define PORT_REG PORTD
-#define DDR_REG DDRD
-#define PIN_REG PIND
+#define DDR_REG  DDRD
+#define PIN_REG  PIND
 
-const unsigned long SNES_DELAYSTD_US = 6;
-#define SNES_READ_DELAY_MS 0
+// =====================================================
+// CPU-specific timing (robust / clone-friendly)
+// =====================================================
+#if (F_CPU == 1000000L)
+
+  // target ~16–18 µs total period
+
+  #define SNES_HIGH_D 4
+  #define SNES_HIGH_T 0
+  #define SNES_LOW_D  7
+  #define SNES_LATCH_HIGH 12
+  #define SNES_LATCH_LOW  6
+
+#elif (F_CPU == 500000L)
+
+  // scaled version (~18–20 µs total)
+
+  #define SNES_HIGH_D 2
+  #define SNES_HIGH_T 0
+  #define SNES_LOW_D  3
+  #define SNES_LATCH_HIGH 6
+  #define SNES_LATCH_LOW  3
+
+#else
+  #error "Unsupported F_CPU"
+#endif
+
+// =====================================================
 
 enum snes_state {
   SNES_CTL_ON = 0,  // The controller is connected
@@ -24,36 +50,19 @@ enum snes_state {
   SNES_BTN_TR = 12
 };
 
-constexpr word btr_snes_output_bits[17] = {
-  bit(SNES_BTN_B),
-  bit(SNES_BTN_Y),
-  bit(SNES_BTN_SELECT),
-  bit(SNES_BTN_START),
-  bit(SNES_DPAD_UP),
-  bit(SNES_DPAD_DOWN),
-  bit(SNES_DPAD_LEFT),
-  bit(SNES_DPAD_RIGHT),
-  bit(SNES_BTN_A),
-  bit(SNES_BTN_X),
-  bit(SNES_BTN_TL),
-  bit(SNES_BTN_TR),
-  0, 0, 0, 0,
-  bit(SNES_CTL_ON)
-};
-
-class SNESClass {
+class SNESController {
 private:
   byte _clockPin_bit;
   byte _strobePin_bit;
   byte _dataPin_bit;
-  word update();
+
   word shiftInSNES();
+
 public:
   void begin(byte clockPin, byte strobePin, byte dataPin);
   word getState();
-  word nod(word _input_state, word _dpad_dirs);
 };
 
-extern SNESClass snes;
+extern SNESController snes;
 
 #endif
