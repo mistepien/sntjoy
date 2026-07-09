@@ -672,16 +672,19 @@ inline void action_func(byte _num, bool btn_state) {
 }
 
 
-#define CONF_ROW(A, B, X, Y, TL, TR) \
+#define CONF_ROW(A, X, B, Y, TL, TR) \
   { \
-    0,   /* 0 CTL */ \
-      0, /* 1 SELECT */ \
-      0, /* 2 START */ \
-      0, 0, 0, 0, \
-      (X),  /* SNES_BTN_X */ \
-      (Y),  /* SNES_BTN_Y */ \
-      (B),  /* SNES_BTN_B */ \
-      (A),  /* SNES_BTN_A */ \
+    0,      /* SNES_CTL_ON */ \
+      0,    /* SNES_BTN_SELECT */ \
+      0,    /* SNES_BTN_START */ \
+      0,    /* SNES_DPAD_UP */ \
+      0,    /* SNES_DPAD_DOWN */ \
+      0,    /* SNES_DPAD_LEFT */ \
+      0,    /* SNES_DPAD_RIGHT */ \
+      (A),  /* SNES_BTN_A  */ \
+      (X),  /* SNES_BTN_X  */ \
+      (B),  /* SNES_BTN_B  */ \
+      (Y),  /* SNES_BTN_Y  */ \
       (TL), /* SNES_BTN_TL */ \
       (TR)  /* SNES_BTN_TR */ \
   }
@@ -693,17 +696,44 @@ const byte button_lookup[4][BTN_STRIDE]
   __attribute__((aligned(16))) = {
 
     // CONFIG 0
-    CONF_ROW(UP_BTN, F1, F2, RAPIDFIRE, AUTOFIRE, F3),
+    CONF_ROW(
+      UP_BTN,     // A
+      F2,         // X
+      F1,         // B
+      RAPIDFIRE,  // Y
+      AUTOFIRE,   // TL
+      F3          // TR
+      ),
 
     // CONFIG 1
-    CONF_ROW(UP_BTN, F1, AUTOFIRE, RAPIDFIRE, F3, F2),
+    CONF_ROW(
+      UP_BTN,     // A
+      AUTOFIRE,   // X
+      F1,         // B
+      RAPIDFIRE,  // Y
+      F3,         // TL
+      F2          // TR
+      ),
 
     // CONFIG 2
-    CONF_ROW(F1, DOWN_BTN, UP_BTN, RAPIDFIRE, F3, F2),
+    CONF_ROW(
+      F1,         // A
+      UP_BTN,     // X
+      DOWN_BTN,   // B
+      RAPIDFIRE,  // Y
+      F3,         // TL
+      F2          // TR
+      ),
 
     // CONFIG 3
-    CONF_ROW(F1, RAPIDFIRE, UP_DOWN_RAPIDFIRE,
-             LEFT_RIGHT_RAPIDFIRE, F3, F2)
+    CONF_ROW(
+      F1,                    // A
+      UP_DOWN_RAPIDFIRE,     // X
+      RAPIDFIRE,             // B
+      LEFT_RIGHT_RAPIDFIRE,  // Y
+      F3,                    // TL
+      F2                     // TR
+      )
   };
 
 inline byte button_conf(byte conf, byte btn) {
